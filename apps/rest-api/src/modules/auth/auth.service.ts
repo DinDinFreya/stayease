@@ -1,6 +1,6 @@
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
 import crypto from "crypto";
+import jwt from "jsonwebtoken";
 import { prisma } from "../../config/prisma";
 
 const JWT_SECRET = process.env.JWT_SECRET || "super-secret-key";
@@ -106,4 +106,108 @@ export const loginUser = async (email: string, password: string) => {
     accessToken,
     refreshToken,
   };
+};
+
+export const refreshAccessToken = async (refreshToken: string) => {
+  const decoded = jwt.verify(refreshToken, JWT_REFRESH_SECRET) as {
+    userId: string;
+    tokenId: string;
+  };
+
+  const storedTokens = await prisma.refreshToken.findMany({
+    where: {
+      userId: decoded.userId,
+      revokedAt: null,
+      expiresAt: {
+        gt: new Date(),
+      },
+    },
+  });
+
+  let validToken = null;
+
+  for (const token of storedTokens) {
+    const isMatch = await bcrypt.compare(refreshToken, token.tokenHash);
+
+    if (isMatch) {
+      validToken = token;
+      break;
+    }
+  }
+
+  if (!validToken) {
+    throw new Error("Invalid refresh token");
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: decoded.userId },
+  });
+
+  if (!user || user.status !== "ACTIVE") {
+    throw new Error("User not found or inactive");
+  }
+
+  const accessToken = jwt.sign(
+    {
+      userId: user.id,
+      email: user.email,
+      role: user.role,
+    },
+    JWT_SECRET,
+    {
+      expiresIn: "15m",
+    }
+  );
+
+  return { accessToken };
+};
+
+export const logoutUser = async (refreshToken: string) => {
+  const decoded = jwt.verify(refreshToken, JWT_REFRESH_SECRET) as {
+    userId: string;
+    tokenId: string;
+  };
+
+  const storedTokens = await prisma.refreshToken.findMany({
+    where: {
+      userId: decoded.userId,
+      revokedAt: null,
+    },
+  });
+
+  for (const token of storedTokens) {
+    const isMatch = await bcrypt.compare(refreshToken, token.tokenHash);
+
+    if (isMatch) {
+      await prisma.refreshToken.update({
+        where: { id: token.id },
+        data: { revokedAt: new Date() },
+      });
+
+      return true;
+    }
+  }
+
+  throw new Error("Invalid refresh token");
+};
+
+export const getCurrentUser = async (userId: string) => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      role: true,
+      status: true,
+      preferredCurrency: true,
+      createdAt: true,
+    },
+  });
+
+  if (!user) {
+    throw new Error("User not found");
+  }
+
+  return user;
 };
