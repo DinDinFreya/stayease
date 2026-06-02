@@ -1,6 +1,7 @@
 import express from "express";
 import authRoutes from "./modules/auth/auth.routes";
 import hotelRoutes from "./modules/hotels/hotel.routes";
+import roomRoutes from "./modules/rooms/room.routes";
 
 const app = express();
 
@@ -14,6 +15,7 @@ app.get("/", (req, res) => {
 
 app.use("/auth", authRoutes);
 app.use("/hotels", hotelRoutes);
+app.use("/rooms", roomRoutes);
 
 const PORT = 3000;
 
