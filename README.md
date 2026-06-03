@@ -12,4 +12,4 @@ Technologies:
 - Docker
 
 Authors:
-- Programer Uktamov
+- Dilnavozxon Ortiqova 
